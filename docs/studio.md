@@ -2,9 +2,9 @@
 
 ## Capture
 
-For the CPU mode use 30–80 distinct JPEGs, 480 pixels or more on the short edge, at most 24 megapixels each, under 125 MB combined. Put the shoe on a level turntable against a contrasting uniform background. Use a fixed distant camera, long focal length, even lighting, constant framing and a complete revolution in equal angular increments. Keep the spin axis in the centre of the image. Use the lateral profile for frame zero. Number files in order and omit the repeated final view. Do not include the turntable surface in the silhouette.
+For the CPU turntable prefer 30–80 distinct JPEGs, 480 pixels or more on the short edge, at most 24 megapixels each, under 125 MB combined. Put the shoe on a level turntable against a contrasting uniform background. Use a fixed distant camera, long focal length, even lighting, constant framing and a complete revolution in equal angular increments. Keep the spin axis in the centre of the image. Use the lateral profile for frame zero. Number files in order and omit the repeated final view. Do not include the turntable surface in the silhouette.
 
-For an existing model upload one self-contained GLB under 25 MB with embedded PNG or JPEG textures, ordinary triangle geometry and no external references. Review the geometry, texture alignment, orientation and lighting. Approving a version changes the linked product viewer. Rejecting a pending asset leaves the current model unchanged. The fixed print zone belongs only to the bundled Studio Runner.
+For an existing model upload one self-contained GLB under 25 MB with embedded PNG or JPEG textures, ordinary triangle geometry and no external references. Review the geometry, texture alignment, orientation and lighting. Approving a version changes the linked product viewer. Rejecting a pending asset leaves the current model unchanged. Select a printable panel in Admin → Stickers after approval. See the README for instant estimates, sparse capture and optional GPU modes.
 
 ## Method
 

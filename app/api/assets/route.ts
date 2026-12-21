@@ -1,9 +1,11 @@
+import { estimate, storeMedia } from "@/lib/preview";
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile, rm } from "node:fs/promises";
 import { validateBytes } from "gltf-validator";
 import sharp from "sharp";
 import { catalog, identity, root, run } from "@/lib/db";
+import { queueSpinReconstruction } from "@/lib/spin3d";
 
 async function validateGlb(bytes: Buffer) {
   if (
@@ -52,7 +54,7 @@ const fail = (error: string, status = 400) =>
   NextResponse.json({ error }, { status });
 export async function POST(req: NextRequest) {
   if (
-    !identity(req.cookies.get("stride")?.value || "").user?.admin ||
+    !(await identity(req.cookies.get("stride")?.value || "")).user?.admin ||
     !req.headers.get("origin") ||
     new URL(req.headers.get("origin")!).host !== req.headers.get("host")
   )
@@ -69,12 +71,73 @@ export async function POST(req: NextRequest) {
   if (
     typeof product !== "string" ||
     product === "studio" ||
-    !catalog(true).some((p) => p.id === product)
+    !(await catalog(true)).some((p) => p.id === product)
   )
     return fail("Choose a catalogue product.");
+  if (data.get("mode") === "stockx") {
+    const p = (await catalog(true)).find((x) => x.id === product)!;
+    try {
+      return NextResponse.json({ id: await queueSpinReconstruction(p) });
+    } catch (e) {
+      return fail(
+        e instanceof Error ? e.message : "Could not fetch the 360° photos.",
+      );
+    }
+  }
+  if (
+    ["colmap", "splatfacto", "nerfacto"].includes(String(data.get("mode"))) &&
+    files.length < 30
+  )
+    return fail("This mode requires 30–80 overlapping JPEG photos.");
+  if (
+    data.get("mode") === "triposr" &&
+    (files.length !== 1 || files[0].name.toLowerCase().endsWith(".glb"))
+  )
+    return fail("TripoSR requires one photo.");
+  if (files.length === 1 && !files[0].name.toLowerCase().endsWith(".glb")) {
+    try {
+      if (files[0].size > 12000000) throw Error();
+      const input = Buffer.from(await files[0].arrayBuffer());
+      const m = await sharp(input, { limitInputPixels: 24000000 }).metadata();
+      if (
+        !["jpeg", "webp", "png"].includes(m.format) ||
+        Math.min(m.width, m.height) < 240
+      )
+        throw Error();
+      const id = randomUUID();
+      if (data.get("mode") === "triposr") {
+        const dir = root + "/" + id;
+        await mkdir(dir);
+        await sharp(input, { limitInputPixels: 24000000 })
+          .rotate()
+          .flatten({ background: "white" })
+          .jpeg({ quality: 96 })
+          .toFile(dir + "/000.jpg");
+        await run(
+          "INSERT INTO assets(id,product,status,detail,kind) VALUES(?,?,'Queued','Waiting for GPU worker','TripoSR')",
+          id,
+          product,
+        );
+        return NextResponse.json({ id });
+      }
+      const { bytes } = await estimate(input);
+      await storeMedia(bytes, id);
+      await run(
+        "INSERT INTO assets(id,product,status,detail,kind) VALUES(?,?,'Review',?,'Estimate')",
+        id,
+        product,
+        "Estimated from a single photo. Depth and unseen surfaces are inferred.",
+      );
+      return NextResponse.json({ id });
+    } catch {
+      return fail(
+        "Use a single clear side view on a plain backdrop with margins, at least 240 px and under 12 MB.",
+      );
+    }
+  }
   const manual = files.length === 1;
-  if (!manual && (files.length < 30 || files.length > 80))
-    return fail("Select one GLB or 30–80 JPEG files.");
+  if (!manual && (files.length < 4 || files.length > 80))
+    return fail("Select one photo, one GLB or 4–80 JPEG files.");
   const id = randomUUID(),
     dir = root + "/" + id;
   await mkdir(dir);
@@ -84,7 +147,7 @@ export async function POST(req: NextRequest) {
       const bytes = Buffer.from(await f.arrayBuffer());
       if (manual) {
         await validateGlb(bytes);
-        await writeFile(dir + "/model.glb", bytes);
+        await storeMedia(bytes, id);
       } else {
         const digest = createHash("sha256").update(bytes).digest("hex");
         if (seen.has(digest)) throw Error();
@@ -95,12 +158,18 @@ export async function POST(req: NextRequest) {
         await writeFile(dir + "/" + String(i).padStart(3, "0") + ".jpg", bytes);
       }
     }
+    const mode = String(data.get("mode"));
     const kind = manual
       ? "GLB"
-      : data.get("mode") === "colmap"
+      : mode === "colmap"
         ? "COLMAP"
-        : "Turntable";
-    run(
+        : mode === "nerfacto"
+          ? "Nerfacto"
+          : mode === "splatfacto"
+            ? "Splatfacto"
+            : "Turntable";
+    if (kind !== "Turntable" && !manual && files.length < 30) throw Error();
+    await run(
       "INSERT INTO assets(id,product,status,detail,kind) VALUES(?,?,?,?,?)",
       id,
       product,

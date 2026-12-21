@@ -37,6 +37,21 @@ export function Orders({
             <p>
               {o.email} · {o.address}
             </p>
+            <p>
+              {o.shipping
+                ? "Express · " + money(o.shipping)
+                : "Standard delivery"}
+              {o.discount
+                ? " · " + o.coupon + " saved " + money(o.discount)
+                : ""}
+              {o.tracking ? " · Tracking " + o.tracking : ""}
+            </p>
+            {o.billing && <p>Billing address · {o.billing}</p>}
+            {o.status === "Pending" && !admin && (
+              <a href={"/checkout/payment?id=" + o.id} className="more">
+                Continue payment
+              </a>
+            )}
             {o.items.map((l, i) => (
               <div className="line" key={i}>
                 <img src={l.image} alt="" />
@@ -46,8 +61,8 @@ export function Orders({
                   {l.design && (
                     <>
                       <code>
-                        {l.design.text} {l.design.symbol} · {l.design.tint} /{" "}
-                        {l.design.ink}
+                        {l.design.text} {l.design.symbol} {l.design.sticker} ·{" "}
+                        {l.design.tint} / {l.design.ink}
                       </code>
                       {admin && (
                         <a
@@ -59,7 +74,11 @@ export function Orders({
                               JSON.stringify(
                                 {
                                   ...l.design,
-                                  region: "outer-heel",
+                                  region:
+                                    l.design.region ||
+                                    (l.design.version === "photo-v1"
+                                      ? "photo placement (x, y)"
+                                      : "outer-heel"),
                                   size: l.size,
                                   quantity: l.qty,
                                 },
@@ -107,6 +126,25 @@ export function Orders({
                     </button>
                   ))}
               </div>
+            )}
+            {admin && ["Packed", "Shipped", "Delivered"].includes(o.status) && (
+              <form
+                className="row"
+                onSubmit={(e) =>
+                  act("admin-tracking", { id: o.id, ...form(e) }, () =>
+                    location.reload(),
+                  )
+                }
+              >
+                <input
+                  name="tracking"
+                  defaultValue={o.tracking || ""}
+                  aria-label="Tracking number"
+                  required
+                  maxLength={100}
+                />
+                <button className="more">Save tracking</button>
+              </form>
             )}
             {admin && statuses.includes(o.status) && (
               <div className="actions">
@@ -330,6 +368,36 @@ export function Account() {
   if (["/forgot-password", "/reset-password"].includes(path))
     return <Recovery />;
   const register = path === "/register";
+  if (path === "/login" && query.admin && !user?.admin)
+    return (
+      <main className="wrap narrow">
+        <h1>Admin log in</h1>
+        <form
+          className="stack"
+          onSubmit={(e) =>
+            act("login", form(e), () => (location.href = "/admin"))
+          }
+        >
+          <label>
+            Username
+            <input required name="email" autoComplete="username" />
+          </label>
+          <label>
+            Password
+            <input
+              required
+              type="password"
+              name="password"
+              maxLength={128}
+              autoComplete="current-password"
+            />
+          </label>
+          <button disabled={busy} className="btn">
+            Log in
+          </button>
+        </form>
+      </main>
+    );
   if (
     !user &&
     !path.startsWith("/account/orders") &&
@@ -338,14 +406,13 @@ export function Account() {
     return (
       <main className="wrap narrow">
         <h1>{register ? "Join STRIDE" : "Sign in"}</h1>
-        {query.admin && <p>Administrator access required.</p>}
         <form
           className="stack"
           onSubmit={(e) =>
             act(
               register ? "register" : "login",
               form(e),
-              () => (location.href = query.admin ? "/admin" : "/account"),
+              () => (location.href = "/account"),
             )
           }
         >
@@ -357,7 +424,12 @@ export function Account() {
           )}
           <label>
             Email
-            <input required type="email" name="email" autoComplete="email" />
+            <input
+              required
+              type={register ? "email" : "text"}
+              name="email"
+              autoComplete={register ? "email" : "username"}
+            />
           </label>
           <label>
             Password
@@ -365,7 +437,7 @@ export function Account() {
               required
               type="password"
               name="password"
-              minLength={8}
+              minLength={register ? 8 : 1}
               maxLength={128}
               placeholder="At least 8 characters"
               autoComplete={register ? "new-password" : "current-password"}
@@ -482,12 +554,21 @@ export function Account() {
             <>
               <h3>Saved designs</h3>
               {state.saved.map((d, i) => (
-                <a className="category" key={i} href={"/customize?design=" + i}>
-                  {d.text || "Studio Runner"} {d.symbol} · Edit
+                <a
+                  className="category"
+                  key={i}
+                  href={
+                    "/products/" +
+                    encodeURIComponent(d.product || "studio") +
+                    "?customize=1&design=" +
+                    i
+                  }
+                >
+                  {d.text || "Studio design"} {d.symbol} {d.sticker} · Edit
                 </a>
               ))}
-              <a className="more" href="/customize">
-                Create a design
+              <a className="more" href="/shop">
+                Pick a pair to customise
               </a>
             </>
           )}
@@ -499,8 +580,8 @@ export function Account() {
 const copy: Record<string, string[]> = {
   about: [
     "Every Step. Every Story.",
-    "STRIDE brings court classics, track shoes and everyday pairs into one shop. Explore the shape, see the colours, then try your own lettering on the Studio Runner.",
-    "This is an independent portfolio store. Prices, availability and generated product images are illustrative. The 3D Studio Runner uses Shopify’s sample mesh.",
+    "STRIDE brings court classics, track shoes and everyday pairs into one shop. Explore the shape, see the colours, then add lettering and stickers to eligible designs.",
+    "This is an independent portfolio store. The catalogue includes StockX product information via Packet. Store prices and stock are managed separately.",
   ],
   shipping: [
     "Shipping",
@@ -516,12 +597,12 @@ const copy: Record<string, string[]> = {
   ],
   terms: [
     "Terms",
-    "This demo does not sell or ship real products. Brands belong to their respective owners. Product images are generated illustrations and may differ from retail releases. Personalisation is a digital preview.",
+    "This demo does not sell or ship real products. Brands belong to their respective owners. Single-photo 3D previews estimate unseen surfaces. Personalisation is a digital preview.",
   ],
   faq: [
     "FAQ",
     "Which size should I choose? All pairs are listed in UK sizes. Check the guide beside the size selector.",
-    "How do I save a design? Choose Customize, edit your pair and select Save design. Find it under your account.",
+    "How do I save a design? Open any pair, choose Customise, edit it and select Save design. Find it under your account.",
     "Will I be charged? No. Checkout creates demo orders only.",
   ],
   contact: [

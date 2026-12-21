@@ -21,7 +21,9 @@ test("turntable upload to private reconstructed preview", async ({ page }) => {
       .map((f) => join(".data/benchmark", f)),
   );
   await page.getByText("Submit asset").click();
-  await expect(page.getByText(/Turntable · Queued/)).toBeVisible();
+  await expect(
+    page.locator(".tr.jobs", { hasText: "Your turntable photos" }),
+  ).toContainText(/Queued|Validating/);
   execFileSync(
     process.env.STRIDE_WORKER_TEST!,
     [
@@ -33,12 +35,18 @@ assert process(sqlite3.connect(root/"stride.db"),root)`,
     { env },
   );
   await page.reload();
-  await page.getByText(/Turntable · Review/).click();
+  // The submitted job's review preview opens by itself once it is ready.
   await expect(page.locator("canvas")).toBeVisible();
   await page.waitForTimeout(1500);
   await page
     .locator(".preview")
     .screenshot({ path: "test-results/turntable.png" });
   await page.getByText("Reject", { exact: true }).click();
-  await expect(page.getByText(/Turntable · Rejected/)).toBeVisible();
+  await page
+    .getByRole("group", { name: "Show jobs" })
+    .getByRole("button", { name: /^All/ })
+    .click();
+  await expect(
+    page.locator(".tr.jobs", { hasText: "Your turntable photos" }),
+  ).toContainText("Rejected");
 });

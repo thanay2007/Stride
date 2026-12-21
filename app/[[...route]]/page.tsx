@@ -1,3 +1,4 @@
+import { defaultStickers, homeDefault, type Campaign } from "@/lib/model";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import {
@@ -7,7 +8,7 @@ import {
   identity,
   listOrders,
   slides,
-  one,
+  setting,
 } from "@/lib/db";
 import { expire, online } from "@/lib/payments";
 import { Storefront } from "../storefront";
@@ -44,15 +45,39 @@ export default async function Page({
       ].includes(route[0]))
   )
     notFound();
-  const { owner, user } = identity(c.get("stride")?.value || "");
+  const { owner, user } = await identity(c.get("stride")?.value || "");
+  // Customisation now lives on every product page.
+  if (route[0] === "customize") {
+    const saved = query.design
+      ? (await basket(owner)).saved[Number(query.design)]
+      : undefined;
+    const id = route[1] || saved?.product;
+    redirect(
+      id
+        ? "/products/" +
+            encodeURIComponent(id) +
+            "?customize=1" +
+            (query.design ? "&design=" + encodeURIComponent(query.design) : "")
+        : "/shop",
+    );
+  }
   const admin = route[0] === "admin";
   if (admin && !user?.admin) redirect("/login?admin=1");
-  expire();
-  const products = catalog(admin);
-  const orders =
-    admin || ["account", "checkout"].includes(route[0])
-      ? listOrders(owner, admin)
-      : [];
+  const preview = path === "/" && query.preview === "1" && !!user?.admin;
+  await expire();
+  const [products, orders, state, campaigns, home, stickers, draft, draftHome] =
+    await Promise.all([
+      catalog(admin),
+      admin || ["account", "checkout"].includes(route[0])
+        ? listOrders(owner, admin)
+        : [],
+      basket(owner),
+      slides(),
+      setting("homepage", homeDefault),
+      setting("stickers", defaultStickers),
+      admin || preview ? setting<Campaign[] | null>("draft", null) : null,
+      admin || preview ? setting("draftHome", null) : null,
+    ]);
   if (orderPage && !orders.some((o) => o.id === route[2])) notFound();
   if (
     route[0] === "account" &&
@@ -99,35 +124,36 @@ export default async function Page({
       data={{
         products,
         user,
-        state: basket(owner),
+        state,
         path,
         query,
         online,
-        campaigns: slides(),
+        campaigns: preview && draft ? draft : campaigns,
+        home: preview && draftHome ? draftHome : home,
+        stickers,
+        draft,
+        draftHome,
+        packet: admin && !!process.env.PCKT_API_KEY,
+        offers: admin ? await all("SELECT * FROM offers ORDER BY code") : [],
+        audit: admin
+          ? await all(
+              "SELECT actor,action,target,created FROM audit ORDER BY id DESC LIMIT 80",
+            )
+          : [],
         orders: orderPage ? orders.filter((o) => o.id === route[2]) : orders,
         addresses:
           user && owner && ["account", "checkout"].includes(route[0])
-            ? all(
+            ? await all(
                 "SELECT id,name,phone,address,city,pin FROM addresses WHERE owner=? ORDER BY rowid DESC",
                 owner,
               )
             : [],
-        draft: admin
-          ? JSON.parse(
-              one<{ data: string }>(
-                "SELECT data FROM settings WHERE key='draft'",
-              )?.data || "null",
-            )
-          : null,
-        reviews:
-          route[0] === "products"
-            ? all(
-                "SELECT name,stars,body FROM reviews JOIN users ON owner=users.id WHERE product=?",
-                route[1],
-              )
-            : [],
-        messages: admin ? all("SELECT * FROM messages ORDER BY id DESC") : [],
-        assets: admin ? all("SELECT * FROM assets ORDER BY rowid DESC") : [],
+        messages: admin
+          ? await all("SELECT * FROM messages ORDER BY id DESC")
+          : [],
+        assets: admin
+          ? await all("SELECT * FROM assets ORDER BY rowid DESC")
+          : [],
       }}
     />
   );

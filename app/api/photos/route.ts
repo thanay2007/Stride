@@ -1,14 +1,14 @@
+import { storeMedia, estimate } from "@/lib/preview";
 import { NextRequest, NextResponse } from "next/server";
-import { identity, root } from "@/lib/db";
-import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { identity } from "@/lib/db";
+
 import sharp from "sharp";
 
 export async function POST(req: NextRequest) {
   const fail = (error: string, status = 400) =>
     NextResponse.json({ error }, { status });
   if (
-    !identity(req.cookies.get("stride")?.value || "").user?.admin ||
+    !(await identity(req.cookies.get("stride")?.value || "")).user?.admin ||
     !req.headers.get("origin") ||
     new URL(req.headers.get("origin")!).host !== req.headers.get("host")
   )
@@ -40,10 +40,10 @@ export async function POST(req: NextRequest) {
       })
       .webp({ quality: 92 })
       .toBuffer();
-    const id = createHash("sha256").update(out).digest("hex");
-    await mkdir(root + "/photos", { recursive: true });
-    await writeFile(root + "/photos/" + id + ".webp", out);
-    return NextResponse.json({ src: "/api/photos/" + id });
+    const id = await storeMedia(out);
+    const preview = await estimate(out).catch(() => null);
+    if (preview) await storeMedia(preview.bytes, "draft-" + id);
+    return NextResponse.json({ src: "/api/photos/" + id, preview: !!preview });
   } catch {
     return fail(
       "Could not read this photo. Check the format and use at most 24 megapixels.",

@@ -3,3 +3,8 @@ opencv-python-headless==5.1.0.95
 trimesh==5.2.5
 scikit-image==0.26.0
 pytest==9.2.0
+psycopg[binary]==3.3.10
+python-dotenv==1.2.4
+scipy==1.18.1
+xatlas==0.0.11
+fast-simplification==0.2.0

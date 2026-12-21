@@ -125,3 +125,47 @@ export const campaigns = [
   { id: "volt", title: "Vaporfly", hue: 78 },
   { id: "samba", title: "Samba", hue: 26 },
 ];
+
+import { DatabaseSync } from "node:sqlite";
+import { migration1, migration2, migration3, migration4 } from "../lib/schema";
+import { sizes } from "../lib/model";
+import { mkdirSync } from "node:fs";
+export function setup(root: string) {
+  mkdirSync(root, { recursive: true });
+  const db = new DatabaseSync(root + "/stride.db");
+  if (
+    !db.prepare("SELECT name FROM sqlite_master WHERE name='products'").get()
+  ) {
+    db.exec(migration1 + migration2 + migration3 + migration4);
+    seed.forEach(
+      ([id, brand, name, price, original, category, color, desc], i) => {
+        db.prepare(
+          "INSERT INTO products(id,name,brand,price,original,category,color,description,image,fresh,published,model) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+        ).run(
+          id,
+          name,
+          brand,
+          price,
+          original,
+          category,
+          color,
+          desc,
+          "/" + id + ".webp",
+          +(i < 5),
+          1,
+          ["studio", "chicago"].includes(id) ? "/" + id + ".glb" : null,
+        );
+        for (const size of sizes)
+          db.prepare("INSERT INTO inventory VALUES(?,?,?)").run(
+            id,
+            size,
+            (i + size) % 9,
+          );
+      },
+    );
+    db.prepare("INSERT INTO settings VALUES('campaigns',?)").run(
+      JSON.stringify(campaigns),
+    );
+  }
+  db.close();
+}

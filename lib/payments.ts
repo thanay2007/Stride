@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { run, all, atomic, one } from "./db";
+import { postgres, run, all, atomic, one } from "./db";
 import type { Line } from "./model";
 const key = process.env.RAZORPAY_KEY_ID,
   secret = process.env.RAZORPAY_KEY_SECRET;
@@ -39,27 +39,46 @@ export function signature(body: string, sig: string) {
       .digest(),
   );
 }
-export function release(id: string) {
-  const order = one<{ items: string }>(
+export async function release(id: string) {
+  const order = await one<{ items: string }>(
     "SELECT items FROM orders WHERE id=? AND status IN ('Pending','Confirmed') AND payment IN ('Pending','Unpaid')",
     id,
   );
   if (!order) return false;
   for (const l of JSON.parse(order.items) as Line[])
-    run(
+    await run(
       "UPDATE inventory SET qty=qty+? WHERE product=? AND size=?",
       l.qty,
       l.id,
       l.size,
     );
-  run("UPDATE orders SET status='Cancelled' WHERE id=?", id);
+  await run("UPDATE orders SET status='Cancelled' WHERE id=?", id);
   return true;
 }
-export function expire() {
-  atomic(() => {
-    for (const o of all<{ id: string }>(
-      "SELECT id FROM orders WHERE status='Pending' AND created<datetime('now','-20 minutes')",
-    ))
-      release(o.id);
-  });
+export async function expire() {
+  const stale = postgres
+    ? "now()-interval '20 minutes'"
+    : "datetime('now','-20 minutes')";
+  const rows = await all<{ id: string }>(
+    "SELECT id FROM orders WHERE status='Pending' AND created<" + stale,
+  );
+  if (rows.length)
+    await atomic(async () => {
+      for (const o of rows) await release(o.id);
+    });
+}
+export function checkoutSignature(order: string, id: string, sig: string) {
+  return (
+    online &&
+    /^[a-f0-9]{64}$/.test(sig) &&
+    timingSafeEqual(
+      Buffer.from(sig, "hex"),
+      createHmac("sha256", secret!)
+        .update(order + "|" + id)
+        .digest(),
+    )
+  );
+}
+export function retryOptions(order_id: string, total: number) {
+  return { key, order_id, amount: total * 100, currency: "INR" };
 }

@@ -11,7 +11,7 @@ import {
   ArrowRight,
   ChevronDown,
 } from "lucide-react";
-import type { Store } from "@/lib/model";
+import { spinFrames, type Store } from "@/lib/model";
 import { Context, useShop, form, link } from "./context";
 import { Home } from "./home";
 import { Catalogue, Detail, Bag, Checkout } from "./shop";
@@ -23,7 +23,6 @@ const nav = [
   ["Men", "/shop?fit=Men"],
   ["Women", "/shop?fit=Women"],
   ["Brands", "/brands"],
-  ["Customize", "/customize"],
   ["Sale", "/sale"],
 ];
 function Logo() {
@@ -135,7 +134,7 @@ function Panel({ title, message }: { title: string; message: string }) {
             <p>{q ? "Matches" : "Featured pairs"}</p>
             {products
               .filter((p) =>
-                [p.name, p.brand, p.color, p.id]
+                [p.name, p.brand, p.color, p.id, p.sku]
                   .join(" ")
                   .toLowerCase()
                   .includes(q.toLowerCase()),
@@ -151,8 +150,10 @@ function Panel({ title, message }: { title: string; message: string }) {
               See all results <ArrowRight />
             </a>
           </>
+        ) : title === "Shop" ? (
+          <ShopMenu />
         ) : (
-          <div className="menu">
+          <div className="menu mobileMenu">
             <div>
               {nav.map(([label, url]) => (
                 <a key={url} href={url}>
@@ -170,10 +171,6 @@ function Panel({ title, message }: { title: string; message: string }) {
                 </a>
               ))}
             </div>
-            <a className="promo" href="/new-releases">
-              <img src="/chicago.webp" alt="" />
-              Explore the latest drop <ArrowRight />
-            </a>
           </div>
         )}
         {message && (
@@ -185,23 +182,98 @@ function Panel({ title, message }: { title: string; message: string }) {
     </dialog>
   );
 }
+function count<T extends string>(list: T[]) {
+  const map = new Map<T, number>();
+  for (const x of list) map.set(x, (map.get(x) || 0) + 1);
+  return [...map].sort((a, b) => b[1] - a[1]);
+}
+/** The Shop mega menu: activities, brands and price edits, not a repeat of the header. */
+function ShopMenu() {
+  const { products } = useShop();
+  const brands = count(products.map((p) => p.brand));
+  const activities = count(products.map((p) => p.category));
+  const spin = products.filter((p) => spinFrames(p).length).length;
+  const picks: [string, string, number][] = [
+    [
+      "Under ₹8,000",
+      "/shop?max=8000",
+      products.filter((p) => p.price <= 8000).length,
+    ],
+    [
+      "₹8,000 – ₹15,000",
+      "/shop?min=8000&max=15000",
+      products.filter((p) => p.price > 8000 && p.price <= 15000).length,
+    ],
+    [
+      "Premium ₹15,000+",
+      "/shop?min=15000",
+      products.filter((p) => p.price > 15000).length,
+    ],
+    [
+      "Biggest discounts",
+      "/sale?sort=Discount",
+      products.filter((p) => p.original > p.price).length,
+    ],
+    ["360° photo view", "/shop?only=360", spin],
+  ];
+  return (
+    <div className="shopMenu">
+      <div>
+        <b>Activity</b>
+        {activities.map(([c, n]) => (
+          <a key={c} href={"/collections/" + encodeURIComponent(c)}>
+            {c} <small>{n}</small>
+          </a>
+        ))}
+      </div>
+      <div>
+        <b>Brands</b>
+        <div className="brandGrid">
+          {brands.map(([b, n]) => (
+            <a key={b} href={"/brands/" + encodeURIComponent(b)}>
+              {b} <small>{n}</small>
+            </a>
+          ))}
+        </div>
+      </div>
+      <div>
+        <b>Quick picks</b>
+        {picks
+          .filter(([, , n]) => n > 0)
+          .map(([label, url]) => (
+            <a key={url} href={url}>
+              {label}
+            </a>
+          ))}
+      </div>
+      <a className="promo" href="/shop">
+        <img src="/stride-menu-promo.webp" alt="" />
+        <span>
+          <b>Make any pair yours</b>
+          Lettering, stickers and colour on every shoe, then spin it 360°.
+        </span>
+        <ArrowRight />
+      </a>
+    </div>
+  );
+}
 function Footer() {
-  const { act, notify, user } = useShop();
+  const { act, notify } = useShop();
   return (
     <footer>
       <div>
         <Logo />
         <p>Every Step. Every Story.</p>
-        <small>India · INR · Demo store</small>
+        <small>India · INR · Demo prices and stock</small>
       </div>
       <div>
         <b>Explore</b>
-        {["Shop", "Brands", "Collections", "Customize", "About"].map((t) => (
+        {["Shop", "Brands", "Collections", "About"].map((t) => (
           <a href={"/" + t.toLowerCase()} key={t}>
             {t}
           </a>
         ))}
-        {user?.admin === 1 && <a href="/admin">Admin</a>}
+        <a href="/admin">Admin</a>
       </div>
       <div>
         <b>Help</b>
@@ -240,24 +312,27 @@ function Footer() {
   );
 }
 function Page() {
-  const { path, products } = useShop();
+  const { path, products, query } = useShop();
   const [, route, id] = path.split("/");
   if (path === "/") return <Home />;
   if (route === "admin") return <Admin />;
-  if (route === "products" || route === "customize") {
-    const p = products.find(
-      (p) => p.id === (route === "products" ? id : "studio"),
-    );
+  if (route === "products") {
+    const p = products.find((p) => p.id === id);
     return p ? (
-      <Detail p={p} custom={route === "customize"} />
+      <Detail p={p} custom={query.customize === "1"} key={p.id} />
     ) : (
-      <main className="wrap">Studio is currently unavailable.</main>
+      <main className="wrap">
+        This pair is unavailable.{" "}
+        <a className="more" href="/shop">
+          Browse footwear
+        </a>
+      </main>
     );
   }
   if (route === "checkout") return <Checkout />;
   if (route === "cart")
     return (
-      <main className="wrap narrow">
+      <main className="wrap bagWrap">
         <h1>Your bag</h1>
         <Bag />
       </main>
@@ -325,16 +400,29 @@ export function Storefront({ data }: { data: Store }) {
   }
   return (
     <Context.Provider value={{ ...data, state, act, open, busy, notify }}>
-      <Header />
-      <div className={data.path === "/" ? "" : "inner"}>
-        <Page />
-      </div>
-      <Footer />
-      {panel && <Panel title={panel} key={panel} message={message} />}
-      {message && !panel && (
-        <div role="status" className="toast">
-          {message}
-        </div>
+      {data.path.startsWith("/admin") ? (
+        <>
+          <Admin />
+          {message && (
+            <div role="status" className="toast">
+              {message}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <Header />
+          <div className={data.path === "/" ? "" : "inner"}>
+            <Page />
+          </div>
+          <Footer />
+          {panel && <Panel title={panel} key={panel} message={message} />}
+          {message && !panel && (
+            <div role="status" className="toast">
+              {message}
+            </div>
+          )}
+        </>
       )}
     </Context.Provider>
   );

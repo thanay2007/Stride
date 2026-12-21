@@ -25,3 +25,37 @@ INSERT INTO stock_log(product,size,previous,quantity) VALUES(NEW.product,NEW.siz
 END;
 PRAGMA user_version=2;
 `;
+
+export const migration3 = `
+ALTER TABLE products ADD COLUMN sku TEXT;
+ALTER TABLE products ADD COLUMN fit TEXT DEFAULT 'unisex';
+ALTER TABLE products ADD COLUMN external_id TEXT;
+ALTER TABLE products ADD COLUMN synced TEXT;
+ALTER TABLE products ADD COLUMN released TEXT;
+ALTER TABLE products ADD COLUMN region TEXT;
+ALTER TABLE orders ADD COLUMN shipping INTEGER DEFAULT 0;
+ALTER TABLE orders ADD COLUMN billing TEXT;
+ALTER TABLE orders ADD COLUMN discount INTEGER DEFAULT 0;
+ALTER TABLE orders ADD COLUMN coupon TEXT;
+ALTER TABLE orders ADD COLUMN tracking TEXT;
+ALTER TABLE orders ADD COLUMN payment_id TEXT;
+CREATE UNIQUE INDEX sku_lookup ON products(lower(sku));
+CREATE UNIQUE INDEX external_lookup ON products(external_id);
+CREATE INDEX active_stock ON inventory(product,qty);
+CREATE INDEX pending_lookup ON orders(status,created);
+CREATE TABLE media(id TEXT PRIMARY KEY,bytes BLOB NOT NULL);
+CREATE TABLE events(id TEXT PRIMARY KEY, kind TEXT, reference TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE offers(code TEXT PRIMARY KEY, percent INTEGER CHECK(percent BETWEEN 1 AND 90), minimum INTEGER,active INTEGER);
+CREATE TABLE audit(id INTEGER PRIMARY KEY, actor TEXT, action TEXT, target TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP);
+PRAGMA user_version=3;
+`;
+
+export const migration4 = `
+ALTER TABLE products ADD COLUMN spin TEXT;
+PRAGMA user_version=4;
+`;
+
+export const migration5 = `
+ALTER TABLE assets ADD COLUMN pipeline INTEGER DEFAULT 1;
+PRAGMA user_version=5;
+`;

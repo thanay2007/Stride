@@ -4,7 +4,11 @@ test("rotate, pause, zoom and reset a product-specific preview", async ({
   page,
 }) => {
   await page.goto("/products/chicago");
-  await page.getByRole("button", { name: "Estimated 3D preview" }).click();
+  await page.getByRole("button", { name: "3D preview" }).click();
+  await expect(page.locator("canvas")).toBeVisible();
+  await expect(page.getByLabel("Start 360° rotation")).toHaveCount(0);
+  await page.goto("/products/studio");
+  await page.getByRole("button", { name: "3D model" }).click();
   const canvas = page.locator("canvas");
   await expect(canvas).toBeVisible();
   await expect
@@ -20,7 +24,7 @@ test("rotate, pause, zoom and reset a product-specific preview", async ({
   await page.getByLabel("Pause rotation").click();
   await page.getByLabel("Zoom in").click();
   await page.getByLabel("Reset camera").click();
-  await page.getByRole("button", { name: "View photo" }).click();
+  await page.getByRole("button", { name: "Photos" }).click();
   await expect(canvas).toHaveCount(0);
 });
 test("campaign, mobile sizing, catalogue, wishlist and guest checkout", async ({
@@ -103,15 +107,21 @@ test("3D lettering, design persistence, customized checkout and account", async 
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/customize");
+  await page.goto("/products/studio?customize=1");
+  await page.getByRole("button", { name: "On 3D model" }).click();
   await page.getByPlaceholder("Up to 10 characters").fill("STRIDE");
   await expect(page.locator("canvas")).toBeVisible();
   await page.getByText("Save design").click();
-  await expect(page.getByText("Saved to your account on this device.")).toBeVisible();
+  await expect(
+    page.getByText("Saved to your account on this device."),
+  ).toBeVisible();
   await page.goto("/customize?design=0");
   await expect(page.getByPlaceholder("Up to 10 characters")).toHaveValue(
     "STRIDE",
   );
+  await expect(
+    page.getByRole("button", { name: "On 3D model" }),
+  ).toHaveAttribute("aria-pressed", "true");
   await page.locator(".sizes button").first().click();
   await page.getByText("Add to bag").click();
   await expect(page.locator("dialog")).toContainText("Custom STRIDE");
@@ -131,6 +141,17 @@ test("3D lettering, design persistence, customized checkout and account", async 
   await page.goto("/account/orders");
   await expect(page.locator("code")).toContainText("STRIDE");
   expect(errors).toEqual([]);
+});
+test("every product can be personalised on its photo", async ({ page }) => {
+  await page.goto("/products/samba");
+  await page.getByRole("button", { name: /Customise this pair/ }).click();
+  await page.getByPlaceholder("Up to 10 characters").fill("TEJA");
+  await expect(page.locator(".print svg")).toBeVisible();
+  await page.locator(".sizes button:enabled").first().click();
+  await page.getByText("Add to bag").click();
+  await expect(page.locator("dialog")).toContainText("Custom TEJA");
+  await page.goto("/customize");
+  await expect(page).toHaveURL(/\/shop$/);
 });
 test("admin creates product, publishes campaign and approves GLB", async ({
   page,
@@ -177,18 +198,21 @@ test("admin creates product, publishes campaign and approves GLB", async ({
   const pending = page.waitForResponse((res) =>
     res.url().endsWith("/api/assets"),
   );
-  await page.getByText("Submit asset").click();
-  const result = await pending;
-  expect(result.status()).toBe(200);
   const fetched = page.waitForResponse((res) =>
     res.url().includes("/api/assets/"),
   );
-  await page.getByText("test · GLB · Review").click();
+  await page.getByText("Submit asset").click();
+  const result = await pending;
+  expect(result.status()).toBe(200);
+  // The new upload opens straight into its review preview.
   const id = (await fetched).url().split("/").pop();
+  const job = page.locator(".tr.jobs", { hasText: "Test pair" });
+  await expect(job).toContainText("Uploaded model");
+  await expect(job).toContainText("Review");
   const guest = await browser.newContext({ baseURL });
   expect((await guest.request.get("/api/assets/" + id)).status()).toBe(404);
-  await page.getByText("Approve", { exact: true }).click();
-  await expect(page.getByText("test · GLB · Approved")).toBeVisible();
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(job).toContainText("Approved");
   expect((await guest.request.get("/api/assets/" + id)).status()).toBe(200);
   await guest.close();
 });

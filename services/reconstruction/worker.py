@@ -11,13 +11,14 @@ import cv2
 import numpy as np
 import trimesh
 from PIL import Image
+from scipy.ndimage import gaussian_filter
 from skimage.measure import marching_cubes
 
 
 def read_frames(folder):
     paths = sorted(folder.glob("*.jpg"))
-    if not 30 <= len(paths) <= 80:
-        raise ValueError("Supply 30–80 frames.")
+    if not 4 <= len(paths) <= 80:
+        raise ValueError("Supply 4–80 frames.")
     fingerprints = set()
     for path in paths:
         image = cv2.imread(str(path))
@@ -37,9 +38,25 @@ def segment(image):
     # Fixed studio background, calibrated from the four corners.
     border = np.vstack([image[:12], image[-12:]])
     bg = np.median(border, axis=(0, 1))
-    distance = np.linalg.norm(image.astype(np.float32) - bg, axis=2)
-    mask = cv2.morphologyEx((distance > 36).astype(np.uint8), cv2.MORPH_CLOSE,
-                            np.ones((5, 5), np.uint8))
+    if bg.min() > 232 and border.std() < 6:
+        # Retail turntables (StockX) shoot on pure white, and white leather or
+        # soles sit within a few levels of it. Remove only backdrop connected to
+        # the border, so pale panels inside the outline are kept.
+        near = (np.abs(image.astype(np.int16) - bg.astype(np.int16)).max(axis=2) < 7)
+        near = near.astype(np.uint8)
+        h, w = near.shape
+        flood = np.zeros((h+2, w+2), np.uint8)
+        backdrop = near.copy()
+        for x, y in ((0, 0), (w-1, 0), (0, h-1), (w-1, h-1), (w//2, 0), (w//2, h-1)):
+            if backdrop[y, x]:
+                cv2.floodFill(backdrop, flood, (x, y), 2)
+        mask = (backdrop != 2).astype(np.uint8)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    else:
+        distance = np.linalg.norm(image.astype(np.float32) - bg, axis=2)
+        mask = cv2.morphologyEx((distance > 36).astype(np.uint8), cv2.MORPH_CLOSE,
+                                np.ones((5, 5), np.uint8))
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if not contours:
         raise ValueError("Foreground missing. Use a contrasting plain background.")
@@ -50,40 +67,156 @@ def segment(image):
     return cv2.drawContours(np.zeros_like(mask), [largest], -1, 1, -1)
 
 
-def project(points, angle, shape):
+LEVEL = {"elevation": 0.0, "offset": 0.0}
+
+
+def image_coords(points, angle, shape, camera=LEVEL):
+    """Orthographic turntable camera, optionally tilted down by `elevation` radians and
+    with the spin axis `offset` pixels from the image centre."""
     h, w = shape[:2]
+    e = camera["elevation"]
     u = points[:, 0]*np.cos(angle) + points[:, 2]*np.sin(angle)
-    x = np.rint((u+1)*w/2).astype(int)
-    y = np.rint((1-points[:, 1]*w/h)*h/2).astype(int)
-    return x.clip(0, w-1), y.clip(0, h-1)
+    depth = -points[:, 0]*np.sin(angle) + points[:, 2]*np.cos(angle)
+    v = points[:, 1]*np.cos(e) - depth*np.sin(e)
+    return (u+1)*w/2 + camera["offset"], (1-v*w/h)*h/2
 
 
-def texture_atlas(mesh, frames, masks, angles):
+def project(points, angle, shape, camera=LEVEL):
+    h, w = shape[:2]
+    x, y = image_coords(points, angle, shape, camera)
+    return np.rint(x).astype(int).clip(0, w-1), np.rint(y).astype(int).clip(0, h-1)
+
+
+def view_direction(angle, camera=LEVEL):
+    e = camera["elevation"]
+    return np.array([-np.sin(angle)*np.cos(e), np.sin(e), np.cos(angle)*np.cos(e)])
+
+
+def carve(masks, angles, camera, resolution, misses=1):
+    """Visual hull: keep voxels inside (almost) every silhouette. Surviving points are
+    tested view by view, so the cost falls quickly after the first few cameras."""
+    h, w = masks[0].shape
+    depth_y = round(resolution*h/w)
+    dims = (resolution, depth_y, resolution)
+    idx = np.indices(dims).reshape(3, -1).T.astype(np.int32)
+    points = (idx - np.array(dims)/2 + .5)*2/resolution
+    missed = np.zeros(len(points), np.uint8)
+    for angle, mask in zip(angles, masks):
+        x, y = image_coords(points, angle, mask.shape, camera)
+        inside = (x >= 0) & (x < w) & (y >= 0) & (y < h)
+        hit = np.zeros(len(points), bool)
+        hit[inside] = mask[y[inside].astype(int), x[inside].astype(int)] > 0
+        missed += ~hit
+        keep = missed <= misses
+        idx, points, missed = idx[keep], points[keep], missed[keep]
+        if not len(points):
+            break
+    grid = np.zeros(dims, np.uint8)
+    grid[idx[:, 0], idx[:, 1], idx[:, 2]] = 1
+    return grid, points
+
+
+def silhouette_agreement(points, masks, angles, camera, resolution):
+    """Mean IoU between each photo's silhouette and the carved volume re-projected into it."""
+    if not len(points):
+        return 0.0
+    h, w = masks[0].shape
+    radius = max(1, round(w/resolution))
+    scores = []
+    for angle, mask in zip(angles, masks):
+        x, y = project(points, angle, mask.shape, camera)
+        shadow = np.zeros_like(mask)
+        shadow[y, x] = 1
+        shadow = cv2.dilate(shadow, np.ones((2*radius+1, 2*radius+1), np.uint8))
+        union = (shadow | mask).sum()
+        scores.append((shadow & mask).sum()/union if union else 0)
+    return float(np.mean(scores))
+
+
+def axis_offset(masks):
+    """Opposite turntable views are mirror images about the spin axis, whatever the tilt."""
+    n = len(masks)
+    if n % 2:
+        return 0.0
+    w = masks[0].shape[1]
+    centres = []
+    for i in range(n//2):
+        a, b = masks[i].any(axis=0).nonzero()[0], masks[i+n//2].any(axis=0).nonzero()[0]
+        if len(a) and len(b):
+            centres.append((a[-1] + b[0])/2)
+            centres.append((a[0] + b[-1])/2)
+    return float(np.median(centres) - (w-1)/2) if centres else 0.0
+
+
+def calibrate(masks, angles, stage=None):
+    """Recover the camera tilt and turning direction of a retail turntable by choosing
+    the setup whose carved hull best explains every silhouette."""
+    offset = axis_offset(masks)
+    small = [cv2.resize(m, (256, round(256*m.shape[0]/m.shape[1])),
+                        interpolation=cv2.INTER_NEAREST) for m in masks]
+    step = max(1, len(masks)//18)
+    sub, sub_angles = small[::step], angles[::step]
+    scale = 256/masks[0].shape[1]
+    best = (-1.0, None)
+    def score(elevation, direction):
+        camera = {"elevation": np.radians(elevation), "offset": offset*scale}
+        _, pts = carve(sub, sub_angles*direction, camera, 80)
+        return silhouette_agreement(pts, sub, sub_angles*direction, camera, 80)
+    # Tilt is searched from above only: a camera below with the opposite spin
+    # explains the same silhouettes but yields a mirror-image (other-foot) shoe.
+    for direction in (1, -1):
+        for elevation in range(0, 36, 3):
+            s = score(elevation, direction)
+            if s > best[0]:
+                best = (s, (elevation, direction))
+    _, (elevation, direction) = best
+    # Refine the tilt on full-resolution silhouettes; the coarse grid underestimates it.
+    full, full_angles = masks[::step], angles[::step]*direction
+    best = (-1.0, (elevation, direction))
+    for fine in np.arange(max(0, elevation-4), elevation+8.5, 1.0):
+        camera = {"elevation": np.radians(fine), "offset": offset}
+        _, pts = carve(full, full_angles, camera, 160)
+        s = silhouette_agreement(pts, full, full_angles, camera, 160)
+        if s > best[0]:
+            best = (s, (fine, direction))
+    agreement, (elevation, direction) = best
+    if stage:
+        stage("Reconstructing", f"Camera tilt {elevation:.0f}°, axis offset {offset:.0f}px, "
+              f"silhouette agreement {agreement:.2f}.")
+    return {"elevation": np.radians(elevation), "offset": offset}, direction, agreement
+
+
+def texture_atlas(mesh, frames, masks, angles, camera=LEVEL, views=8):
     """Keep textile detail in a UV atlas, choosing the most frontal view per facet."""
-    picks = np.rint(np.arange(8)*len(frames)/8).astype(int)
+    picks = np.rint(np.arange(views)*len(frames)/views).astype(int)
     theta = angles[picks]
-    directions = np.stack([-np.sin(theta), np.zeros(8), np.cos(theta)], axis=1)
+    directions = np.stack([view_direction(t, camera) for t in theta])
     normals = mesh.vertex_normals
     choice = (normals[mesh.faces].mean(axis=1) @ directions.T).argmax(axis=1)
     # Duplicate only vertices on camera seams, preserving smooth normals.
-    keys = mesh.faces*8 + choice[:, None]
+    keys = mesh.faces*views + choice[:, None]
     unique, inverse = np.unique(keys.ravel(), return_inverse=True)
-    idx, camera = divmod(unique, 8)
+    idx, cam = divmod(unique, views)
     xyz = mesh.vertices[idx]
     h, w = frames[0].shape[:2]
-    a = theta[camera]
-    u = (xyz[:, 0]*np.cos(a) + xyz[:, 2]*np.sin(a) + 1)/2
-    v = (1-xyz[:, 1]*w/h)/2
-    uv = np.column_stack(((u.clip(.001, .999)+camera%4)/4,
-                          1-(v.clip(.001, .999)+camera//4)/2))
-    atlas = np.zeros((h*2, w*4, 3), np.uint8)
+    rows = -(-views//4)
+    u, v = np.zeros(len(xyz)), np.zeros(len(xyz))
+    for k in range(views):
+        sel = cam == k
+        x, y = image_coords(xyz[sel], theta[k], frames[0].shape, camera)
+        u[sel], v[sel] = x/w, y/h
+    uv = np.column_stack(((u.clip(.001, .999)+cam % 4)/4,
+                          1-(v.clip(.001, .999)+cam//4)/rows))
+    atlas = np.zeros((h*rows, w*4, 3), np.uint8)
     for slot, source in enumerate(picks):
         row, col = divmod(slot, 4)
         tile = frames[source].copy()
         tile[masks[source] == 0] = 0
         # Extend the border to avoid sampling the white backdrop at grazing angles.
         outside = 1-masks[source]
-        rim = cv2.dilate(masks[source], np.ones((19, 19), np.uint8))*outside
+        # Retail jobs texture undersides from side views, so extend further.
+        grow = 19 if views == 8 else 45
+        rim = cv2.dilate(masks[source], np.ones((grow, grow), np.uint8))*outside
         tile = cv2.inpaint(tile, rim, 3, cv2.INPAINT_TELEA)
         atlas[row*h:(row+1)*h, col*w:(col+1)*w] = tile[:, :, ::-1]
     material = trimesh.visual.material.PBRMaterial(
@@ -93,7 +226,7 @@ def texture_atlas(mesh, frames, masks, angles):
                            visual=trimesh.visual.TextureVisuals(uv=uv, material=material))
 
 
-def turntable(folder, stage, resolution=224):
+def turntable(folder, stage, resolution=224, retail=False):
     stage("Segmenting", "Estimating silhouettes against the backdrop.")
     frames, masks = [], []
     for frame in read_frames(folder):
@@ -105,29 +238,32 @@ def turntable(folder, stage, resolution=224):
             raise ValueError("Use the same framing and orientation for every view.")
         frames.append(small)
         masks.append(segment(small))
-    stage("Reconstructing", "Intersecting calibrated turntable silhouettes.")
-    h, w = frames[0].shape[:2]
-    dims = (resolution, round(resolution*h/w), resolution)
-    grid = np.zeros(dims, np.uint8)
     angles = np.linspace(0, 2*np.pi, len(frames), endpoint=False)
-    # Accumulate silhouette votes one camera at a time.
-    xx, zz = np.indices((resolution, resolution)).reshape(2, -1)
-    points = np.stack([xx, xx*0, zz], axis=1)*2/resolution - 1
-    hits = np.zeros((len(xx), dims[1]), np.uint8)
-    rows = (np.arange(dims[1])[::-1]*h/dims[1]).astype(int)
-    for angle, mask in zip(angles, masks):
-        x, _ = project(points, angle, mask.shape)
-        hits += mask[rows[:, None], x].T
-    grid[xx, :, zz] = hits >= len(masks)-1
+    camera = LEVEL
+    if retail and len(frames) >= 12:
+        # Product turntables are shot slightly from above, with an unknown spin
+        # direction and the axis rarely centred. Estimate all three from the photos.
+        stage("Calibrating", "Estimating camera tilt, spin direction and axis.")
+        camera, direction, _ = calibrate(masks, angles, stage)
+        angles = angles*direction
+    else:
+        stage("Reconstructing", "Intersecting calibrated turntable silhouettes.")
+    grid, _ = carve(masks, angles, camera, resolution, int(len(masks) >= 12))
     if not grid.any():
         raise ValueError("No common volume. Check turntable alignment and frame order.")
-    verts, faces, _, _ = marching_cubes(grid, .5)
-    verts = (verts - np.array(dims)/2)*2/resolution
+    dims = np.array(grid.shape)
+    # Soften the voxel staircase before meshing so leather reads as a smooth surface.
+    volume = gaussian_filter(np.pad(grid, 2).astype(np.float32), 1.1)
+    verts, faces, _, _ = marching_cubes(volume, .5)
+    verts -= 1
+    verts = (verts - 1 - dims/2 + .5)*2/resolution
     mesh = trimesh.Trimesh(verts, faces)
+    mesh = max(mesh.split(only_watertight=False), key=lambda m: len(m.faces))
     mesh.fix_normals()
-    trimesh.smoothing.filter_taubin(mesh, iterations=10)
-    stage("Texturing", "Projecting eight views into a 4096-pixel texture atlas.")
-    return texture_atlas(mesh, frames, masks, angles)
+    trimesh.smoothing.filter_taubin(mesh, iterations=20)
+    views = 12 if retail else 8
+    stage("Texturing", f"Projecting {views} views into a 4096-pixel texture atlas.")
+    return texture_atlas(mesh, frames, masks, angles, camera, views)
 
 
 def colmap(folder, stage):
@@ -163,43 +299,219 @@ def colmap(folder, stage):
     return trimesh.load_mesh(dense/"shoe.ply")
 
 
+def neural(folder, kind, stage):
+    """Use trusted, locally installed executables only. Never pass provider secrets."""
+    env = {k: v for k, v in os.environ.items() if k.upper() in {
+        "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "CUDA_HOME",
+        "CUDA_VISIBLE_DEVICES", "LD_LIBRARY_PATH", "HF_HOME", "LOCALAPPDATA"
+    }}
+    env["WANDB_MODE"] = "disabled"
+    def invoke(*args):
+        with (folder/"training.log").open("ab") as log:
+            subprocess.run([str(x) for x in args], cwd=folder, env=env,
+                           check=True, timeout=14400, stdout=log, stderr=log)
+    if kind == "TripoSR":
+        runner = Path(os.getenv("TRIPOSR_ROOT", ""))/"run.py"
+        python = os.getenv("TRIPOSR_PYTHON")
+        if not python or not Path(python).is_file() or not runner.is_file():
+            raise RuntimeError("Set TRIPOSR_ROOT and TRIPOSR_PYTHON on the GPU worker.")
+        stage("Reconstructing", "TripoSR single-image inference and mesh extraction.")
+        invoke(Path(python).resolve(), runner.resolve(), folder/"000.jpg",
+               "--chunk-size", "4096", "--mc-resolution", "192",
+               "--model-save-format", "glb", "--output-dir", folder/"inference")
+        return trimesh.load_scene(folder/"inference/0/mesh.glb").to_geometry()
+    commands = ["ns-process-data", "ns-train", "ns-export", "colmap"]
+    if not all(shutil.which(c) for c in commands):
+        raise RuntimeError("Install Nerfstudio, COLMAP and CUDA on the GPU worker.")
+    images, data, runs = folder/"input", folder/"poses", folder/"training"
+    if not (data/"transforms.json").exists():
+        images.mkdir(exist_ok=True)
+        for frame in folder.glob("*.jpg"):
+            shutil.copyfile(frame, images/frame.name)
+        stage("Estimating cameras", "Solving camera poses for Nerfstudio.")
+        invoke("ns-process-data", "images", "--data", images, "--output-dir", data)
+    method = kind.lower()
+    stage("Training", f"Optimizing {kind} from calibrated images.")
+    invoke("ns-train", method, "--data", data, "--output-dir", runs,
+           "--vis", "tensorboard", "--viewer.quit-on-train-completion", "True")
+    configs = list(runs.rglob("config.yml"))
+    if not configs:
+        raise RuntimeError("Nerfstudio did not produce a training configuration.")
+    config = max(configs, key=lambda path: path.stat().st_mtime)
+    export = folder/"surface"
+    stage("Extracting mesh", "TSDF fusion from rendered depth and colour.")
+    invoke("ns-export", "tsdf", "--load-config", config, "--output-dir", export)
+    outputs = list(export.rglob("*.obj")) or list(export.rglob("*.ply"))
+    if not outputs:
+        raise RuntimeError("No TSDF surface recovered. Inspect training.log.")
+    return trimesh.load_scene(outputs[0]).to_geometry()
+
+
+def gpu_python():
+    """Python of the optional GPU environment made by Setup-3D-GPU.cmd, if present."""
+    if os.getenv("STRIDE_3D_ENGINE", "auto").lower() == "v2":
+        return None
+    configured = os.getenv("STRIDE_SHAPE_PYTHON")
+    here = Path(__file__).resolve().parents[2]
+    for candidate in ([Path(configured)] if configured else []) + [
+            here/".venv-gpu"/"Scripts"/"python.exe", here/".venv-gpu"/"bin"/"python"]:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def gpu_prior(folder, stage):
+    """Shape prior callback for spin.reconstruct, or None when no GPU environment is set
+    up. Each view set is saved as PNGs, prior.py (Hunyuan3D-2mv) runs in its own
+    process, and any failure falls back to the visual hull instead of failing the job."""
+    python = gpu_python()
+    if python is None:
+        return None
+    import json
+
+    def run(sets):
+        spec = {"sets": []}
+        for i, views in enumerate(sets):
+            names = {}
+            for tag, rgba in views.items():
+                name = f"view_{i}_{tag}.png"
+                Image.fromarray(rgba).save(folder/name)
+                names[tag] = name
+            spec["sets"].append(names)
+        (folder/"prior.json").write_text(json.dumps(spec))
+        for old in folder.glob("prior_*.glb"):
+            old.unlink()
+        keep = {"PATH", "SYSTEMROOT", "USERPROFILE", "HOME", "TEMP", "TMP", "LOCALAPPDATA",
+                "APPDATA", "HF_HOME", "HF_HUB_CACHE", "HY3DGEN_MODELS", "CUDA_VISIBLE_DEVICES",
+                "PYTORCH_CUDA_ALLOC_CONF", "STRIDE_SHAPE_MODEL", "STRIDE_SHAPE_SUBFOLDER",
+                "STRIDE_SHAPE_OCTREE"}
+        env = {k: v for k, v in os.environ.items() if k.upper() in keep}
+        env.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+        stage("Generating shape", "Hunyuan3D-2mv on the GPU from four turntable photos.")
+        try:
+            with (folder/"prior.log").open("ab") as log:
+                subprocess.run([str(python), str(Path(__file__).with_name("prior.py")), str(folder)],
+                               env=env, check=True, timeout=1800, stdout=log, stderr=log)
+        except (subprocess.SubprocessError, OSError) as exc:
+            print("Shape model failed, using the visual hull:", type(exc).__name__)
+            return []
+        return [trimesh.load(path, force="mesh") for path in sorted(folder.glob("prior_*.glb"))]
+    return run
+
+
 def process(db, root):
-    with db:
-        job = db.execute("""UPDATE assets SET status='Validating' WHERE id=(
-          SELECT id FROM assets WHERE status='Queued' ORDER BY rowid LIMIT 1)
-          RETURNING id,kind""").fetchone()
+    pg = not isinstance(db, sqlite3.Connection)
+    def transaction():
+        return db.transaction() if pg else db
+    def execute(sql, params=()):
+        return db.execute(sql.replace("?", "%s") if pg else sql, params)
+    with transaction():
+        job = execute("""UPDATE assets SET status='Validating' WHERE id=(
+          SELECT id FROM assets WHERE status='Queued' ORDER BY rowid LIMIT 1""" +
+          (" FOR UPDATE SKIP LOCKED" if pg else "")+
+          ") AND status='Queued' RETURNING id,kind").fetchone()
     if not job:
         return False
+    started = time.monotonic()
     job_id, kind = job
+    note = ""
     if not re.fullmatch(r"[0-9a-f-]{36}", job_id):
         raise ValueError("Invalid job ID")
     folder = root/job_id
 
     def stage(status, detail):
-        with db:
-            db.execute("UPDATE assets SET status=?,detail=? WHERE id=?", (status, detail, job_id))
+        with transaction():
+            execute("UPDATE assets SET status=?,detail=? WHERE id=?", (status, detail, job_id))
 
     try:
-        if kind == "COLMAP":
+        if kind in ("Nerfacto", "Splatfacto", "TripoSR"):
+            if kind != "TripoSR":
+                for _ in read_frames(folder):
+                    pass
+            mesh = neural(folder.resolve(), kind, stage)
+        elif kind == "COLMAP":
             for _ in read_frames(folder):
                 pass
             mesh = colmap(folder, stage)
+        elif kind == "Spin":
+            # Retail turntables (spin.py): perspective calibration refined by
+            # photo-consistency, a Hunyuan3D-2mv shape when the GPU environment is
+            # installed (v3) or the visual hull (v2), and visibility-aware texture
+            # baking from the real photos.
+            from spin import reconstruct
+            frames = list(read_frames(folder))
+            mesh, info = reconstruct(frames, log=lambda d: stage("Reconstructing", d[:500]),
+                                     shape_prior=gpu_prior(folder, stage))
+            pipeline = info["pipeline"]
+            note = (f"Pipeline v{pipeline} · " +
+                    ("Hunyuan3D-2mv shape, " if pipeline >= 3 else "") +
+                    f"camera tilt {info['tilt']:.0f}°, silhouette IoU "
+                    f"{info['shape_iou'] or info['iou']:.2f}, photo error {info['photo_error']:.1f}. ")
         else:
             mesh = turntable(folder, stage)
         if mesh.is_empty or not np.isfinite(mesh.vertices).all() or len(mesh.faces)>500000:
             raise ValueError("Invalid or oversized mesh. Review inputs and resolution.")
         mesh.apply_translation(-mesh.bounds.mean(axis=0))
         mesh.apply_scale(2/max(mesh.extents))
-        mesh.export(folder/"model.glb")
-        stage("Review", f"{len(mesh.faces)} triangles. Check every side and orientation before publication.")
+        payload = mesh.export(file_type="glb")
+        if len(payload)>25000000:
+            raise ValueError("Mesh exceeds the 25 MB viewer limit.")
+        (folder/"model.glb").write_bytes(payload)
+        if pg:
+            with transaction():
+                execute("INSERT INTO media VALUES(?,?) ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes", (job_id, payload))
+        stage("Review", f"{note}{len(mesh.faces)} triangles in {time.monotonic()-started:.0f}s. Check every side and orientation before publication.")
+        if kind == "Spin":
+            try:
+                with transaction():
+                    execute("UPDATE assets SET pipeline=? WHERE id=?", (pipeline, job_id))
+            except Exception as exc:  # Database not migrated yet: the model is still usable.
+                print("Could not record the pipeline version:", type(exc).__name__)
     except Exception as exc:
         stage("Failed", str(exc)[:500])
     return True
 
 
+FINAL = ("Queued", "Review", "Approved", "Rejected", "Failed", "Cancelled")
+
+
+def recover(db):
+    """Jobs left mid-build when the worker last stopped: queue each one again once,
+    and fail it if it already stopped the worker before (so one bad job cannot loop)."""
+    pg = not isinstance(db, sqlite3.Connection)
+    mark = "?" if not pg else "%s"
+    holes = ",".join([mark]*len(FINAL))
+    db.execute(f"""UPDATE assets SET status='Failed',
+        detail='The worker stopped twice during this job. Check the photos, then Retry.'
+        WHERE status NOT IN ({holes}) AND detail LIKE 'Restarted%%'""", FINAL)
+    db.execute(f"""UPDATE assets SET status='Queued',
+        detail='Restarted after the worker stopped'
+        WHERE status NOT IN ({holes})""", FINAL)
+    if not pg:
+        db.commit()
+
+
 if __name__ == "__main__":
+    from dotenv import load_dotenv
+    load_dotenv(".env.local")
     root = Path(os.getenv("STRIDE_DATA", ".data")).resolve()
-    db = sqlite3.connect(root/"stride.db", timeout=30)
-    while True:
-        if not process(db, root):
-            time.sleep(3)
+    url = os.getenv("DATABASE_URL") if not os.getenv("STRIDE_FIXTURES") else None
+    if url:
+        import psycopg
+        with psycopg.connect(url, prepare_threshold=None, autocommit=True) as db:
+            recover(db)
+        # Never hold a transaction open while waiting or reconstructing.
+        while True:
+            try:
+                with psycopg.connect(url, prepare_threshold=None, autocommit=True) as db:
+                    while process(db, root):
+                        pass
+            except psycopg.Error as exc:
+                print("Postgres worker connection failed", type(exc).__name__)
+            time.sleep(15)
+    else:
+        db = sqlite3.connect(root/"stride.db", timeout=30)
+        recover(db)
+        while True:
+            if not process(db, root):
+                time.sleep(3)

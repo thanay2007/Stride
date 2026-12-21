@@ -14,3 +14,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     </html>
   );
 }
+import "./retail.css";
+import "./refresh.css";
+import "./admin.css";
+import "./cart.css";

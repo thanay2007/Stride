@@ -4,6 +4,8 @@ services:
     ports: ["127.0.0.1:3000:3000"]
     volumes: ["store-data:/data"]
     environment:
+      - DATABASE_URL
+      - PCKT_API_KEY
       - RAZORPAY_KEY_ID
       - RAZORPAY_KEY_SECRET
       - RAZORPAY_WEBHOOK_SECRET
@@ -21,7 +23,8 @@ services:
       store:
         condition: service_healthy
     volumes: ["store-data:/data"]
-    network_mode: none
+    environment:
+      - DATABASE_URL
     mem_limit: 4g
 volumes:
   store-data:

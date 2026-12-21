@@ -94,6 +94,14 @@ function prepare() {
     else command(python, ["-m", "pip", "install", "-r", requirements]);
     deps.mark();
   }
+  // Apply new Postgres migrations (for example assets.pipeline) before starting.
+  if (process.env.DATABASE_URL && !smoke) {
+    try {
+      command(process.execPath, ["scripts/migrate.mjs"]);
+    } catch (e) {
+      console.log("Database migrations did not run: " + e.message);
+    }
+  }
   const build = ".next/BUILD_ID";
   if (
     !existsSync(build) ||
@@ -126,7 +134,7 @@ function stop(code = 0) {
   for (const child of children) child.kill();
   process.exitCode = code;
 }
-function launch(name, bin, args) {
+function launch(name, bin, args, restarts = 0) {
   const child = spawn(bin, args, { stdio: "inherit", windowsHide: true });
   children.add(child);
   child.on("error", (err) => {
@@ -135,10 +143,20 @@ function launch(name, bin, args) {
   });
   child.on("exit", (code) => {
     children.delete(child);
-    if (!stopping) {
-      console.error(name + " stopped (" + code + ").");
-      stop(1);
+    if (stopping) return;
+    // A crashed 3D build must not take the shop down: restart the worker on its own.
+    if (name === "Studio worker" && restarts < 50) {
+      console.error(
+        `${name} stopped (${code}). Restarting it in 5 seconds; the store keeps running.`,
+      );
+      setTimeout(
+        () => !stopping && launch(name, bin, args, restarts + 1),
+        5000,
+      );
+      return;
     }
+    console.error(name + " stopped (" + code + ").");
+    stop(1);
   });
 }
 process.once("SIGINT", () => stop());

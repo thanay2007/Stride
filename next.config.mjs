@@ -1,5 +1,6 @@
 export default {
-  serverExternalPackages: ["gltf-validator"],
+  outputFileTracingRoot: process.cwd(),
+  serverExternalPackages: ["gltf-validator", "pg", "@gltf-transform/core"],
   agentRules: false,
 
   devIndicators: false,
