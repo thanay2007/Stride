@@ -1,0 +1,30 @@
+services:
+  store:
+    build: .
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: ["store-data:/data"]
+    environment:
+      - DATABASE_URL
+      - PCKT_API_KEY
+      - RAZORPAY_KEY_ID
+      - RAZORPAY_KEY_SECRET
+      - RAZORPAY_WEBHOOK_SECRET
+      - SMTP_URL
+      - MAIL_FROM
+      - STORE_ORIGIN
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  worker:
+    build: services/reconstruction
+    depends_on:
+      store:
+        condition: service_healthy
+    volumes: ["store-data:/data"]
+    environment:
+      - DATABASE_URL
+    mem_limit: 4g
+volumes:
+  store-data:

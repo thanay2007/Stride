@@ -1,0 +1,728 @@
+/* UI refresh: catalogue filters, pager, shop menu, story, studio, 360° and photo studio. */
+.eyebrow {
+  display: inline-block;
+  font:
+    750 12px/1 "Manrope Variable",
+    sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.7;
+  margin-bottom: 14px;
+}
+
+/* ---------- Catalogue filters ---------- */
+.filters {
+  background: var(--mist);
+  border-radius: 18px;
+  padding: 20px;
+  display: grid;
+  gap: 18px;
+  margin: 8px 0 26px;
+}
+.filterTop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 260px);
+  gap: 14px;
+  align-items: end;
+}
+.searchField {
+  position: relative;
+  display: block;
+}
+.searchField svg {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  color: #777;
+  pointer-events: none;
+}
+.searchField input {
+  margin: 0;
+  height: 52px;
+  padding-left: 48px;
+  border-radius: 100px;
+  border-color: transparent;
+  box-shadow: 0 1px 2px #0000000d;
+}
+.filterGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(130px, 1fr)) minmax(210px, 1.3fr) auto;
+  gap: 14px;
+  align-items: end;
+}
+.field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.field > span {
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #6b6b6b;
+}
+.field select,
+.field input {
+  margin: 0;
+  height: 46px;
+  border-color: #dcdcd8;
+  border-radius: 12px;
+  background-color: #fff;
+}
+.field select {
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23222' stroke-width='1.8'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+}
+.priceField div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.priceField i {
+  color: #888;
+  font-style: normal;
+}
+.filterActions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.filterActions .btn {
+  min-height: 46px;
+  gap: 10px;
+  padding-inline: 22px;
+}
+.clearAll {
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+.resultBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 28px;
+}
+.resultBar p {
+  margin: 0;
+}
+.resultBar p b {
+  color: var(--ink);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chips a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px 7px 14px;
+  border-radius: 100px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 650;
+}
+.empty {
+  padding: 40px 0;
+}
+
+/* ---------- Pager ---------- */
+.pager {
+  margin-top: clamp(56px, 6vw, 96px);
+  padding-top: 32px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.pager > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.pager > div a {
+  display: grid;
+  place-items: center;
+  min-width: 46px;
+  height: 46px;
+  padding: 0 6px;
+  border-radius: 100px;
+  border: 1px solid var(--line);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    border-color 0.2s;
+}
+.pager > div a[aria-current="page"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.pager .step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  min-height: 46px;
+  padding: 0 6px;
+}
+.pager .step[aria-disabled="true"] {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+/* ---------- Shop mega menu ---------- */
+.shopMenu {
+  display: grid;
+  grid-template-columns:
+    minmax(150px, 0.8fr) minmax(260px, 1.4fr) minmax(170px, 0.9fr)
+    minmax(300px, 1.3fr);
+  gap: clamp(24px, 3.5vw, 64px);
+  padding-top: 18px;
+}
+.shopMenu > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.shopMenu b {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #777;
+  margin-bottom: 10px;
+}
+.shopMenu > div > a,
+.brandGrid a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  font: 650 17px/1.25 var(--display);
+  letter-spacing: -0.015em;
+  border-bottom: 1px solid transparent;
+  transition:
+    color 0.2s,
+    padding 0.25s var(--ease);
+}
+.shopMenu small {
+  color: #9a9a9a;
+  font:
+    600 12px "Manrope Variable",
+    sans-serif;
+}
+.brandGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 28px;
+}
+.shopMenu .promo {
+  display: grid;
+  grid-template-rows: auto auto;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 16px 12px;
+  background: #f4f2ee;
+  border-radius: 18px;
+  overflow: hidden;
+  padding: 0 0 20px;
+}
+.shopMenu .promo img {
+  grid-column: 1 / -1;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  transition: transform 0.7s var(--ease);
+}
+.shopMenu .promo span {
+  padding-left: 22px;
+  display: grid;
+  gap: 4px;
+  color: #555;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.shopMenu .promo span b {
+  font: 750 21px/1.15 var(--display);
+  color: var(--ink);
+  letter-spacing: -0.03em;
+  text-transform: none;
+  margin: 0;
+}
+.shopMenu .promo > svg {
+  margin-right: 22px;
+  width: 44px;
+  height: 44px;
+  padding: 11px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+}
+.mobileMenu > div:first-child {
+  font: 700 22px var(--display);
+}
+
+/* ---------- Story (featured pair) ---------- */
+.story {
+  --accent: #7d8796;
+  position: relative;
+  overflow: hidden;
+  height: 100svh;
+  min-height: 620px;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 90% at 50% 0%, #ffffff 0%, transparent 60%),
+    linear-gradient(180deg, #f6f5f2 0%, #e9e7e2 100%);
+}
+.story .glow {
+  position: absolute;
+  width: min(80vw, 1100px);
+  aspect-ratio: 1.6;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--accent) 55%, transparent),
+    transparent
+  );
+  filter: blur(30px);
+  z-index: -1;
+  opacity: 0.75;
+  transition: background 0.8s;
+}
+.story h2 {
+  position: absolute;
+  inset: auto 0 auto 0;
+  top: 50%;
+  transform: translateY(-58%) skew(-10deg);
+  margin: 0;
+  text-align: center;
+  white-space: nowrap;
+  font: 900 clamp(120px, 21vw, 420px) / 0.85 var(--display);
+  letter-spacing: -0.06em;
+  text-transform: uppercase;
+  color: transparent;
+  -webkit-text-stroke: 1.5px color-mix(in srgb, var(--ink) 22%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 22%, #fff) 10%,
+    transparent 92%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  z-index: -1;
+  user-select: none;
+}
+.storyShoe {
+  position: relative;
+  width: min(58vw, 92vh);
+  transform: rotate(-12deg);
+}
+.storyShoe img {
+  position: relative;
+  z-index: 1;
+  filter: drop-shadow(0 22px 18px #0000001f) drop-shadow(0 6px 4px #00000014);
+  animation: storyFloat 7s ease-in-out infinite;
+}
+.storyShoe i {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: 2%;
+  height: 12%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #0000003a, transparent);
+  filter: blur(8px);
+  animation: storyShadow 7s ease-in-out infinite;
+}
+@keyframes storyFloat {
+  50% {
+    transform: translateY(-14px);
+  }
+}
+@keyframes storyShadow {
+  50% {
+    transform: scaleX(0.88);
+    opacity: 0.7;
+  }
+}
+.storyCard {
+  position: absolute;
+  left: var(--pad);
+  bottom: 9%;
+  width: min(420px, 34vw);
+  padding: 24px 26px;
+  border-radius: 22px;
+  background: #ffffffb8;
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow:
+    0 20px 60px #0000001a,
+    inset 0 0 0 1px #ffffffa0;
+}
+.storyCard h3 {
+  font-size: clamp(26px, 2.4vw, 40px);
+  margin: 0 0 10px;
+}
+.storyCard p {
+  margin: 0 0 18px;
+}
+.storyCard p b {
+  color: var(--ink);
+}
+.storyCard .btn {
+  min-height: 48px;
+  gap: 14px;
+}
+
+/* ---------- Studio banner ---------- */
+.studioBanner {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 90px);
+  padding: clamp(56px, 7vw, 120px) var(--pad);
+  background:
+    radial-gradient(60% 80% at 85% 40%, #1d3b8a55, transparent 70%),
+    radial-gradient(50% 60% at 100% 100%, #ff6b2c33, transparent 70%), #0e0e10;
+  color: #fff;
+  overflow: hidden;
+}
+.studioCopy h2 {
+  font-size: clamp(44px, 5.4vw, 100px);
+  line-height: 0.92;
+  margin-bottom: 22px;
+}
+.studioCopy p {
+  color: #c9c9cf;
+  font-size: 17px;
+  margin: 0 0 22px;
+}
+.studioCopy ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 32px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.studioCopy li {
+  padding: 8px 14px;
+  border-radius: 100px;
+  border: 1px solid #ffffff2e;
+  background: #ffffff0d;
+  font-size: 13px;
+  font-weight: 650;
+}
+.studioCopy .more {
+  color: #fff;
+}
+.studioArt {
+  position: relative;
+  border-radius: 26px;
+  overflow: hidden;
+  box-shadow:
+    0 40px 120px #0008,
+    0 0 0 1px #ffffff14;
+}
+.studioArt img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  transition: transform 1.2s var(--ease);
+}
+
+/* ---------- Product page view switch, 360° and studio ---------- */
+.viewSwitch {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 100px;
+  background: #ffffffd9;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 6px 24px #0000001a;
+}
+.viewSwitch button {
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 100px;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.viewSwitch svg {
+  width: 18px;
+}
+.viewSwitch button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+.gallery:has(.viewSwitch) .zoom img {
+  margin-bottom: 30px;
+}
+.gallery:has(.viewSwitch) .viewer small,
+.gallery:has(.viewSwitch) .spin360 small {
+  display: none;
+}
+.spin360 {
+  position: absolute;
+  inset: 0;
+  background: var(--mist);
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+.spin360:active {
+  cursor: grabbing;
+}
+.spin360 canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  mix-blend-mode: multiply;
+}
+.spinLoad {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.spinLoad i {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: conic-gradient(var(--ink) calc(var(--p) * 360deg), #0002 0);
+}
+.spin360 .scrub {
+  position: absolute;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  width: min(320px, 60%);
+  accent-color: var(--ink);
+  border: 0;
+  padding: 0;
+  background: none;
+}
+.spin360 small {
+  position: absolute;
+  bottom: 12px;
+  width: 100%;
+  text-align: center;
+  pointer-events: none;
+}
+.photoStudio {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 6% 6% 76px;
+}
+.shoeBox {
+  position: relative;
+  width: 100%;
+  max-height: 100%;
+  touch-action: none;
+}
+.shoeBox img,
+.shoeBox .tint,
+.shoeBox .printLayer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.shoeBox img {
+  filter: drop-shadow(0 18px 14px #0000001f);
+  user-select: none;
+}
+.shoeBox .tint {
+  mix-blend-mode: multiply;
+  opacity: 0.78;
+}
+.print {
+  position: absolute;
+  pointer-events: none;
+}
+.print svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.handle {
+  position: absolute;
+  border-radius: 6px;
+  outline: 1.5px dashed #0000;
+  cursor: grab;
+  transition: outline-color 0.2s;
+}
+.handle:hover,
+.handle:focus-visible,
+.handle:active {
+  outline-color: #2b6cff;
+  outline-offset: 6px;
+}
+.handle:active {
+  cursor: grabbing;
+}
+.photoStudio > small {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 100px;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.studioHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.btn.customise {
+  gap: 10px;
+}
+.btn.customise small {
+  font-weight: 600;
+  color: #777;
+}
+
+@media (hover: hover) {
+  .shopMenu > div > a:hover,
+  .brandGrid a:hover {
+    padding-left: 6px;
+    text-decoration: none;
+  }
+  .shopMenu .promo:hover img,
+  .studioBanner:hover .studioArt img {
+    transform: scale(1.04);
+  }
+  .pager > div a:not([aria-current="page"]):hover,
+  .chips a:hover {
+    border-color: var(--ink);
+  }
+}
+@media (max-width: 1200px) {
+  .filterGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .filterActions {
+    grid-column: span 1;
+  }
+  .shopMenu {
+    grid-template-columns: 1fr 1.4fr 1fr;
+  }
+  .shopMenu .promo {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .filterTop {
+    grid-template-columns: 1fr;
+  }
+  .filterGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .priceField,
+  .filterActions {
+    grid-column: 1 / -1;
+  }
+  .filterActions .btn {
+    flex: 1;
+  }
+  .pager .step span,
+  .pager .step {
+    font-size: 0;
+    gap: 0;
+  }
+  .pager .step svg {
+    width: 22px;
+  }
+  .story {
+    height: auto;
+    min-height: 0;
+    padding: 90px var(--pad) 36px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+  .story h2 {
+    top: 14%;
+    font-size: 30vw;
+  }
+  .storyShoe {
+    width: 92%;
+  }
+  .storyCard {
+    position: relative;
+    left: 0;
+    bottom: 0;
+    width: auto;
+  }
+  .studioBanner {
+    grid-template-columns: 1fr;
+  }
+  .studioArt {
+    order: -1;
+  }
+  .viewSwitch button {
+    padding: 0 12px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 600px) {
+  .filters {
+    padding: 14px;
+    border-radius: 14px;
+    margin-inline: calc(-1 * var(--pad) / 2);
+  }
+  .field select,
+  .field input {
+    font-size: 14px;
+  }
+  .studioCopy h2 {
+    font-size: 46px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .storyShoe img,
+  .storyShoe i {
+    animation: none;
+  }
+}

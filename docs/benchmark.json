@@ -1,0 +1,11 @@
+{
+  "views": 36,
+  "held_out_views": 6,
+  "resolution": 224,
+  "source": "Shopify MaterialsVariantsShoe",
+  "triangles": 100144,
+  "seconds": 5.713,
+  "glb_bytes": 4923476,
+  "mean_silhouette_iou": 0.95391,
+  "symmetric_mean_distance_over_length": 0.01521
+}
