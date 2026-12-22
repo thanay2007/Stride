@@ -3,6 +3,9 @@ node_modules
 .data
 .env*
 .venv
+.venv-gpu
+third_party
+.neon
 .next
 *.local.*
 *.tsbuildinfo

@@ -16,3 +16,4 @@ check/
 playwright-report/
 .venv-gpu/
 third_party/
+.neon

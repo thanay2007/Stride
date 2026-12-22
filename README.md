@@ -41,6 +41,8 @@ npm run catalog:discover -- --brands "Puma,Hoka" --per 3 --publish --demo-stock
 
 ### Real 3D models from the 360° photos (pipeline v4)
 
+For new products on a deployed store, see [local GPU and cloud generation options](docs/studio.md#adding-products-after-deployment). The guide covers the existing Hunyuan worker, manual GLB uploads and a possible Microsoft TRELLIS deployment.
+
 Every imported pair with a StockX turntable (36 or 72 photos) gets a `Spin` build queued automatically. To build the rest, use **Admin → 3D Studio → Build missing** or `npm run catalog:discover -- --spin-only --build-3d`. Run-STRIDE.cmd starts the worker and applies database migrations. The worker (`services/reconstruction/spin.py`):
 
 1. **Cut-out**: removes the white backdrop with a flood fill and GrabCut, then the soft floor shadow, which would otherwise become a disc fused to the sole.
@@ -48,15 +50,13 @@ Every imported pair with a StockX turntable (36 or 72 photos) gets a `Spin` buil
 3. **Shape**: four of the photos go to **Hunyuan3D-2mv turbo** on the GPU (fp16, one stage at a time, 6 GB is enough). The result is registered with separate length, height and width scales, then bent on a 3D lattice until its outline matches every photo. This gives real collars, laces and tabs.
 4. **Texture**: each texel is coloured only from photos that actually see it. The lining is filled in and darkened with depth, and the outsole takes the rubber colour seen around its rim. StockX never photographs the bottom, so tread patterns are not reproduced.
 
-Shapes are kept in `.data/<job>/prior_*.glb` and reused when the same photos are built again. If the GPU is busy the job retries, then fails with a clear message instead of settling for a rough shape. Without the GPU environment the worker carves the shape from the silhouettes alone (collar closed over).
+The current 73 models are stored in Neon. Successful Postgres jobs remove temporary meshes after publication. SQLite development retains its local files.
 
 ### GPU environment
 
-TRELLIS.2 needs a 24 GB GPU on Linux, TRELLIS 16 GB, and Hunyuan3D-2.1 10 GB for shape plus 21 GB for texture, so STRIDE uses Hunyuan3D-2mv for shape only and the real photos for texture.
+Run `npm run studio:local` to download the GPU dependencies and weights, start the local storefront and process builds from **Admin → 3D Studio**. Use one worker per queue. See [Studio setup](docs/studio.md#adding-products-after-deployment) for deployed catalogues and cloud generation. For CPU-only builds use `STRIDE_3D_ENGINE=v2` with the regular launcher.
 
-To install it, double-click **Setup-3D-GPU.cmd**. It creates `.venv-gpu` with PyTorch 2.6 (CUDA 12.4), installs `third_party/Hunyuan3D-2` (shape code only), downloads about 5 GB of weights and runs a test generation. Then restart Run-STRIDE.cmd; the worker uses the GPU environment automatically. To use the CPU only, set `STRIDE_3D_ENGINE=v2`. Logs for each job are in `.data/<job>/prior.log`.
-
-Hunyuan3D-2 code and weights are under the Tencent Hunyuan Non-Commercial License (not licensed in the EU, UK or South Korea). Keep GPU-built models to this demo, or use the CPU mode for anything commercial. The TRELLIS, TRELLIS.2 and Hunyuan3D-2.1 checkouts in `third_party/` are kept for reference.
+Hunyuan3D-2 code and weights are under the Tencent Hunyuan Non-Commercial License (not licensed in the EU, UK or South Korea). Keep GPU-built models to this demo, or use the CPU mode for anything commercial.
 
 ### Sneaks-API as a second source
 

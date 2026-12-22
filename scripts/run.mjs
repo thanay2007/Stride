@@ -209,6 +209,10 @@ try {
     );
   }
   prepare();
+  if (process.argv.includes("--gpu")) {
+    command(process.execPath, ["scripts/setup-gpu.mjs"]);
+    process.env.STRIDE_3D_ENGINE = "gpu";
+  }
   if (smoke) process.env.STRIDE_DATA = resolve(".data/launcher-check");
   mkdirSync(process.env.STRIDE_DATA || ".data", { recursive: true });
   const port = await freePort();

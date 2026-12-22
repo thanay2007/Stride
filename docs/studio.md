@@ -1,5 +1,28 @@
 # Studio reconstruction
 
+## Deploying the current catalogue
+
+The 73 catalogue models are self-contained GLBs stored in Neon Postgres. Each product links to an approved asset through `/api/assets/<id>`. The API checks approval before reading the bytes from `media`. Deploy the app with the same database connection. Viewing the models needs neither a GPU nor a directory of GLBs on the web server.
+
+## Adding products after deployment
+
+Use a complete turntable for each colourway. Compare the finished model with both sides, the toe, heel, collar and outsole. Areas outside the photos, especially the tread and lining, are estimates.
+
+### Run the existing worker on a local GPU
+
+1. Point the workstation's ignored `.env.local` at the deployed Neon database. Install Node.js 22.16+, Git, uv and the NVIDIA driver. Stop other Studio workers on this queue before starting the local one.
+2. Run `npm run studio:local` in the project directory. It prepares Python and PyTorch, fetches Hunyuan3D-2mv and its decoder, then starts the local store and worker. Allow several GB for the first download. Later runs reuse installed packages and cached weights.
+3. Open **Admin → 3D Studio** on the **local** store. Choose the new product and build it. This keeps the downloaded turntable frames on the same machine as the worker. If starting jobs from a remote web server, both processes need a shared persistent `STRIDE_DATA` directory.
+4. The worker fits a shape to the photo outlines, bakes colour from the turntable, uploads the GLB to Neon and automatically links successful Spin builds. Refresh the deployed product page and choose **3D model**.
+
+Postgres jobs clean up generated meshes after successful storage. Input JPEGs and logs can remain for diagnosis. SQLite development uses a local model file. After stopping the worker, you can remove the generated `.venv-gpu` and `third_party/Hunyuan3D-2` directories to reclaim space. The next local GPU run installs them again. Hugging Face maintains a separate shared weights cache.
+
+### Run a model on a cloud GPU
+
+Host an image-to-3D model such as Microsoft TRELLIS on a GPU service. For a manual workflow, submit the product photo to that service, export the textured mesh as a self-contained GLB, then upload and approve it in the deployed admin. Use the file limits below. Check the model's licence and the provider's image retention terms before sending catalogue photos.
+
+Automating this option requires a new worker adapter. The current worker has no TRELLIS endpoint. Have the adapter send the selected photos from private storage, save the provider job ID for retries, poll for completion, validate the returned GLB and stage it for review. Keep provider credentials on the server. Preserve the current product model until approval.
+
 ## Capture
 
 For the CPU turntable prefer 30–80 distinct JPEGs, 480 pixels or more on the short edge, at most 24 megapixels each, under 125 MB combined. Put the shoe on a level turntable against a contrasting uniform background. Use a fixed distant camera, long focal length, even lighting, constant framing and a complete revolution in equal angular increments. Keep the spin axis in the centre of the image. Use the lateral profile for frame zero. Number files in order and omit the repeated final view. Do not include the turntable surface in the silhouette.

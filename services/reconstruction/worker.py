@@ -348,7 +348,7 @@ def neural(folder, kind, stage):
 
 
 def gpu_python():
-    """Python of the optional GPU environment made by Setup-3D-GPU.cmd, if present."""
+    """Python of the optional GPU environment prepared by npm run studio:local."""
     if os.getenv("STRIDE_3D_ENGINE", "auto").lower() == "v2":
         return None
     configured = os.getenv("STRIDE_SHAPE_PYTHON")
@@ -444,6 +444,16 @@ def publish(execute, transaction, job_id, pipeline, detail):
         execute("UPDATE assets SET status='Approved',detail=?,pipeline=? WHERE id=?", (detail, pipeline, job_id))
 
 
+def clear_generated_files(folder):
+    """Only remove regenerable files belonging to a completed database job."""
+    for pattern in ("prior_*.glb", "view_*.png", "prior.json", "model.glb", "final.glb"):
+        for path in folder.glob(pattern):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as exc:
+                print("Could not remove temporary reconstruction file:", exc)
+
+
 def publish_finished(db, root):
     """Models finished outside the queue: <job>/final.glb with a final.json beside it is
     uploaded and put live once, then marked done."""
@@ -463,14 +473,17 @@ def publish_finished(db, root):
             continue
         info = json.loads(path.read_text())
         payload = model.read_bytes()
-        (path.parent/"model.glb").write_bytes(payload)
         if pg:
             with transaction():
                 execute("INSERT INTO media VALUES(?,?) ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes", (job_id, payload))
+        else:
+            (path.parent/"model.glb").write_bytes(payload)
         publish(execute, transaction, job_id, info["pipeline"],
                 f"Pipeline v{info['pipeline']} · Hunyuan3D-2mv shape, silhouette IoU {info['shape_iou']:.2f}, "
                 f"photo error {info['photo_error']:.1f}. {info['faces']} triangles.")
         (path.parent/"final.done").touch()
+        if pg:
+            clear_generated_files(path.parent)
         print(f"3D model {i + 1} of {len(waiting)} is live.", flush=True)
 
 
@@ -533,16 +546,19 @@ def process(db, root):
         payload = mesh.export(file_type="glb")
         if len(payload)>25000000:
             raise ValueError("Mesh exceeds the 25 MB viewer limit.")
-        (folder/"model.glb").write_bytes(payload)
         if pg:
             with transaction():
                 execute("INSERT INTO media VALUES(?,?) ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes", (job_id, payload))
+        else:
+            (folder/"model.glb").write_bytes(payload)
         done = f"{note}{len(mesh.faces)} triangles in {time.monotonic()-started:.0f}s."
         if kind == "Spin":
             # Without a GPU the silhouette model is the best this computer can make.
             publish(execute, transaction, job_id, PIPELINE_PRIOR, done)
         else:
             stage("Review", done + " Check every side and orientation before publication.")
+        if pg:
+            clear_generated_files(folder)
     except Exception as exc:
         stage("Failed", str(exc)[:500])
     return True

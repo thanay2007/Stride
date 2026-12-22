@@ -1,8 +1,6 @@
-// Sets up the optional GPU shape model (pipeline v3) in .venv-gpu:
-// PyTorch 2.6 + CUDA 12.4, Hunyuan3D-2 (shape only) and its weights, then a test run.
-// Run with Setup-3D-GPU.cmd. Re-running is safe; finished steps are skipped.
+// npm run studio:local prepares Hunyuan3D-2mv before starting the local worker.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -100,34 +98,7 @@ try {
     ],
     "Downloading Hunyuan3D-2mv turbo weights (about 5 GB, once)",
   );
-  // Test on the example views that ship with Hunyuan3D-2.
-  const job = resolve(".data/gpu-check");
-  mkdirSync(job, { recursive: true });
-  const views = repo + "/assets/example_mv_images/1/";
-  writeFileSync(
-    job + "/prior.json",
-    JSON.stringify({
-      sets: [
-        {
-          front: resolve(views + "front.png"),
-          left: resolve(views + "left.png"),
-          back: resolve(views + "back.png"),
-        },
-      ],
-    }),
-  );
-  console.log(
-    "\nTip: quit Ollama, games and other GPU apps first; the shape model needs about 3 GB of GPU memory.",
-  );
-  run(
-    python,
-    ["services/reconstruction/prior.py", job],
-    "Test generation on your GPU",
-  );
-  console.log(
-    "\nGPU shape model ready. Restart Run-STRIDE.cmd: new 3D builds use pipeline v3.\n" +
-      "Hunyuan3D-2 weights are under the Tencent Hunyuan Non-Commercial License.",
-  );
+  console.log("GPU weights ready. Starting the local store and Studio worker.");
 } catch (e) {
   console.error("\n" + e.message);
   process.exitCode = 1;

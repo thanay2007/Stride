@@ -5,7 +5,7 @@ Runs Hunyuan3D-2mv (turbo, fp16, FlashVDM decoder) on four real turntable photos
 used: Hunyuan3D-Paint needs 16 GB or more, and STRIDE textures the mesh from the real
 StockX photos instead (spin.bake), which is more faithful anyway.
 
-It runs in its own environment (.venv-gpu, made by Setup-3D-GPU.cmd) so the store's
+It runs in its own environment (.venv-gpu, made by npm run studio:local) so the store's
 worker never loads PyTorch. Called by worker.py as:
 
     python prior.py <job folder>      # reads prior.json, writes prior_<i>.glb

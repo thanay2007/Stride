@@ -138,9 +138,10 @@ function Model({ url, design, pick, photo }: ModelProps) {
               new Color(design?.tint || "#ffffff"),
             );
             m.material.emissiveMap = m.material.map;
-            m.material.emissiveIntensity = 0.62;
-            m.material.color.multiplyScalar(0.48);
-            m.material.envMapIntensity = 0.25;
+            const detailed = !!m.material.normalMap && !!m.material.roughnessMap;
+            m.material.emissiveIntensity = detailed ? 0.38 : 0.62;
+            m.material.color.multiplyScalar(detailed ? 0.65 : 0.48);
+            m.material.envMapIntensity = detailed ? 0.48 : 0.25;
             m.material.roughness = 0.9;
           }
         }

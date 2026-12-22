@@ -6,6 +6,7 @@
     "node": ">=22.16"
   },
   "scripts": {
+    "studio:local": "node scripts/run.mjs --gpu",
     "db:migrate": "node scripts/migrate.mjs",
     "stock:demo": "tsx scripts/stock.ts --demo",
     "catalog:import": "tsx scripts/import.ts",
@@ -20,6 +21,8 @@
     "@fontsource-variable/archivo": "^5.3.1",
     "@fontsource-variable/manrope": "^5.3.2",
     "@gltf-transform/core": "^4.5.1",
+    "@neon/config": "^1.18.2",
+    "@neon/env": "^2.1.31",
     "@neondatabase/serverless": "^1.2.2",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
