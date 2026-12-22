@@ -1,0 +1,17 @@
+# Optional GPU shape model (pipeline v3) for a 6 GB+ NVIDIA GPU. Installed into
+# .venv-gpu by Setup-3D-GPU.cmd, after PyTorch 2.6 (CUDA 12.4) and with Hunyuan3D-2
+# (third_party/Hunyuan3D-2, installed without its demo dependencies).
+diffusers>=0.32
+transformers>=4.48,<5
+accelerate>=1.2
+einops>=0.8
+omegaconf>=2.3
+huggingface_hub>=0.27
+safetensors>=0.4
+pymeshlab>=2023.12
+trimesh>=4.5
+scikit-image>=0.24
+opencv-python-headless>=4.10
+pillow>=10
+tqdm>=4.66.3
+numpy<2.3

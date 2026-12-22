@@ -1,0 +1,12 @@
+node_modules
+.git
+.data
+.env*
+.venv
+.next
+*.local.*
+*.tsbuildinfo
+test-results
+__pycache__
+.pytest_cache
+marquee.json
